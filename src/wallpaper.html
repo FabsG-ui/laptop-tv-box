@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+  html,body { margin:0; width:1920px; height:1080px; background:#0e1116; color:#f2f4f8;
+    font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden; }
+  .wrap { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:110px; }
+  .qr { background:#fff; padding:28px; border-radius:28px; }
+  .qr img { display:block; width:440px; height:440px; image-rendering:pixelated; }
+  h1 { font-size:76px; margin:0 0 18px; font-weight:600; letter-spacing:-0.01em; }
+  p { font-size:34px; color:#9aa3b2; margin:0 0 14px; line-height:1.35; }
+  .url { font-size:30px; color:#5aa9ff; margin-top:34px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="qr" id="qr"></div>
+  <div>
+    <h1>TV Remote</h1>
+    <p>Scan with your phone to control the TV.</p>
+    <p>Your phone must be on the same Wi-Fi.</p>
+    <div class="url" id="url"></div>
+  </div>
+</div>
+<script>
+  const url = new URLSearchParams(location.search).get('u') || location.origin;
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  document.getElementById('qr').innerHTML = q.createImgTag(12, 0);
+  document.getElementById('url').textContent = url.replace('http://', '');
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV box: how to use it</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+  @page { size:A4; margin:14mm; }
+  body { font-family:"Segoe UI", Arial, sans-serif; color:#111; font-size:13.5pt; line-height:1.3; margin:0; }
+  h1 { font-size:26pt; margin:0 0 4mm; }
+  h2 { font-size:16pt; margin:4.5mm 0 1.5mm; border-bottom:2px solid #111; padding-bottom:1mm; }
+  .top { display:flex; gap:8mm; align-items:center; }
+  #qr svg { width:46mm; height:46mm; }
+  .addr { font-size:12pt; color:#444; }
+  ol, ul { margin:0; padding-left:7mm; } li { margin:1.2mm 0; }
+  b.k { border:1.5px solid #111; border-radius:2mm; padding:0 2mm; font-weight:700; white-space:nowrap; }
+  .call { margin-top:5mm; border:2.5px solid #111; border-radius:4mm; padding:4mm; font-size:17pt; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div>
+    <h1>Your TV box: how to use it</h1>
+    <div>Your phone is the remote. Keep the laptop plugged in and switched on.</div>
+    <div class="addr">Remote address: <span id="u"></span></div>
+  </div>
+  <div id="qr"></div>
+</div>
+
+<h2>To watch</h2>
+<ol>
+  <li>Turn on the TV with the TV's own remote. Choose the laptop's HDMI input if needed.</li>
+  <li>On your phone, tap the <b>TV Remote</b> icon. No icon? Point the phone camera at the square code above and tap the link.</li>
+  <li>Under <b class="k">Watch</b>, tap what you want, for example <b>Netflix</b> or <b>SVT Play</b>.</li>
+  <li><b class="k">Continue watching</b> at the top opens what you watched last.</li>
+</ol>
+
+<h2>While watching (the Control page)</h2>
+<ul>
+  <li><b class="k">Play / Pause</b>, <b class="k">Back 10s</b>, <b class="k">Skip 10s</b></li>
+  <li><b class="k">Louder</b>, <b class="k">Quieter</b>, <b class="k">Mute</b>. The TV's own remote also changes the volume.</li>
+  <li>To pick something on the screen: slide one finger on the big grey pad to move the arrow, then tap the pad to click.</li>
+  <li><b class="k">Close ad</b> closes a pop-up. <b class="k">← Back</b> goes to the previous page.</li>
+</ul>
+
+<h2>When you're finished</h2>
+<p style="margin:0">Tap <b class="k">Stop watching</b> twice, then turn off the TV with its own remote. Leave the laptop on.</p>
+
+<h2>If something goes wrong</h2>
+<ul>
+  <li>Tap <b class="k">Help</b> at the top of the phone remote, then tap what is wrong. It fixes itself.</li>
+  <li><b>TV says "No signal":</b> press the laptop's power button once.</li>
+  <li><b>Phone can't reach the TV box:</b> check the phone is on the home Wi-Fi, then wait a minute.</li>
+</ul>
+
+<div class="call">Still stuck? Call ________________ &nbsp; Phone: ________________</div>
+
+<script>
+  const url = new URLSearchParams(location.search).get('u') || (location.protocol.startsWith('http') ? location.origin : '');
+  document.getElementById('u').textContent = url;
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  document.getElementById('qr').innerHTML = q.createSvgTag({ margin:0, scalable:true });
+</script>
+</body>
+</html>

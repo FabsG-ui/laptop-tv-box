@@ -1,0 +1,19 @@
+{
+  "port": 8765,
+  "tvAccount": "TV",
+  "hidePointer": true,
+  "searchUrl": "https://www.justwatch.com/se/search?q=",
+  "sites": [
+    { "id": "youtube",   "name": "YouTube",     "note": "Video",            "group": "Watch", "url": "https://www.youtube.com" },
+    { "id": "netflix",   "name": "Netflix",     "note": "Movies and shows", "group": "Watch", "url": "https://www.netflix.com" },
+    { "id": "disney",    "name": "Disney+",     "note": "Movies and shows", "group": "Watch", "url": "https://www.disneyplus.com" },
+    { "id": "prime",     "name": "Prime Video", "note": "Movies and shows", "group": "Watch", "url": "https://www.primevideo.com" },
+    { "id": "max",       "name": "Max",         "group": "More services", "url": "https://www.max.com" },
+    { "id": "twitch",    "name": "Twitch",      "group": "More services", "url": "https://www.twitch.tv" },
+    { "id": "svtplay",   "name": "SVT Play",    "group": "More services", "url": "https://www.svtplay.se" },
+    { "id": "tv4play",   "name": "TV4 Play",    "group": "More services", "url": "https://www.tv4play.se" },
+    { "id": "viaplay",   "name": "Viaplay",     "group": "More services", "url": "https://www.viaplay.se" },
+    { "id": "pluto",     "name": "Pluto TV",    "group": "More services", "url": "https://pluto.tv" },
+    { "id": "justwatch", "name": "JustWatch",   "group": "More services", "url": "https://www.justwatch.com" }
+  ]
+}

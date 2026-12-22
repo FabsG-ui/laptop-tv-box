@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TV Remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>TV Remote</title>
+<style>
+  :root { --bg:#0e1116; --card:#1a1f29; --card2:#283142; --text:#f2f4f8; --muted:#b4bcc8; --accent:#5aa9ff; --bad:#ff6b6b;
+    --line:#2a3342; --on-accent:#06101f; --on-bad:#1a0606; --r:14px; --r-lg:20px;
+    --padL:max(14px, env(safe-area-inset-left)); --padR:max(14px, env(safe-area-inset-right)); color-scheme:dark; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { touch-action:manipulation; }
+  html, body { height:100%; }
+  body { margin:0; height:100dvh; background:var(--bg); color:var(--text); font-family:-apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size:17px; display:flex; flex-direction:column; padding:max(8px, env(safe-area-inset-top)) var(--padR) 0 var(--padL);
+    overscroll-behavior:none; overflow-x:hidden; }
+  @media (min-width:640px) { body { max-width:520px; margin:0 auto; border-left:1px solid var(--line); border-right:1px solid var(--line); } }
+  button { font:inherit; color:inherit; border:0; cursor:pointer; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  header b { font-size:18px; }
+  #helpBtn { padding:9px 18px; border-radius:999px; background:var(--card2); font-weight:700; font-size:17px; }
+
+  .view { flex:1; display:none; flex-direction:column; gap:10px; min-height:0; overflow-y:auto; overflow-x:hidden; }
+  .view.on { display:flex; }
+  .view > * { min-width:0; }
+  #watch { padding-bottom:12px; }
+
+  #offline { display:none; background:var(--bad); color:var(--on-bad); font-weight:600; padding:12px; border-radius:var(--r); margin-bottom:8px; font-size:16px; }
+  #offline.on { display:block; }
+
+  .padwrap { flex:1; display:flex; gap:10px; min-height:140px; }
+  #pad { flex:1; border-radius:var(--r-lg); background:var(--card); touch-action:none; display:flex; align-items:center;
+    justify-content:center; text-align:center; color:var(--muted); font-size:16px; line-height:1.5; padding:14px; user-select:none; -webkit-user-select:none; transition:background .12s; }
+  #pad.learned div { opacity:.55; }
+  #pad.flash { background:var(--card2); }
+  #slider { width:76px; border-radius:var(--r-lg); background:var(--card); position:relative; touch-action:none; }
+  #slider .lbl { position:absolute; left:0; right:0; text-align:center; color:var(--muted); font-size:20px; }
+  #slider .up { top:8px; } #slider .down { bottom:8px; }
+  #thumb { position:absolute; left:7px; right:7px; height:64px; top:calc(50% - 32px); border-radius:var(--r); background:var(--card2);
+    border:2px solid var(--accent); display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:700; transition:top .18s; }
+  #slider.drag #thumb { transition:none; }
+
+  .row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .key { padding:9px 0 7px; border-radius:var(--r); background:var(--card); display:flex; flex-direction:column; align-items:center; gap:3px; touch-action:none; }
+  .key svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .key small { font-size:15px; font-weight:600; color:var(--text); }
+  .key.main { background:var(--accent); color:var(--on-accent); } .key.main small { color:var(--on-accent); }
+  .wide { padding:14px 6px; border-radius:var(--r); background:var(--card); font-size:17px; font-weight:600; }
+  .wide.on { background:var(--accent); color:var(--on-accent); }
+  .wide.armed, .helprow.armed { background:var(--bad); color:var(--on-bad); }
+  .wide:active, .key:active, .tile:active, .helprow:active { transform:scale(.97); filter:brightness(1.25); }
+  .hit { outline:2px solid var(--accent); }
+
+  #kb { display:none; flex-direction:column; gap:6px; }
+  #kb.on { display:flex; }
+  #kb p { margin:0; color:var(--muted); font-size:15px; }
+  #kb form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; font-size:18px; padding:13px; border-radius:var(--r); border:0; background:var(--card); color:var(--text); }
+  input::placeholder { color:var(--muted); }
+  .go { padding:0 16px; border-radius:var(--r); background:var(--accent); color:var(--on-accent); font-weight:700; }
+  .sm { min-width:48px; padding:0 14px; border-radius:var(--r); background:var(--card2); }
+  form#search { display:flex; gap:8px; }
+
+  h2 { font-size:15px; color:var(--muted); margin:12px 0 -2px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; }
+  .link { background:none; color:var(--accent); font-size:16px; font-weight:600; padding:10px 8px; }
+  .hint { margin:0; color:var(--muted); font-size:15px; }
+  #savedGrid:empty { display:none; }
+  .tile { position:relative; text-align:left; padding:16px 14px; border-radius:var(--r); background:var(--card); }
+  .tile b { display:block; font-size:19px; }
+  .tile span { font-size:15px; color:var(--muted); }
+  .tile span.u { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile .x { position:absolute; top:4px; right:4px; width:40px; height:40px; border-radius:20px; background:var(--bad); color:var(--on-bad); display:none; align-items:center; justify-content:center; font-weight:700; }
+  #savedGrid.editing .x { display:flex; }
+  #cont { background:var(--accent); color:var(--on-accent); padding:18px 16px; }
+  #cont span { color:var(--on-accent); opacity:.8; }
+  #cont[hidden] { display:none; }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .seg { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .seg .tile { padding:12px 6px; text-align:center; }
+  .seg .tile b { font-size:17px; } .seg .tile span { font-size:14px; }
+  details { margin-top:14px; border-top:1px solid var(--line); padding-top:6px; }
+  summary { color:var(--muted); font-size:16px; padding:10px 0; cursor:pointer; }
+  details[open] { display:flex; flex-direction:column; gap:10px; }
+
+  #help { position:fixed; inset:0; background:var(--bg); z-index:10; display:none; flex-direction:column; gap:10px; overflow-y:auto;
+    padding:max(14px, env(safe-area-inset-top)) var(--padR) calc(14px + env(safe-area-inset-bottom)) var(--padL); }
+  #help.on { display:flex; }
+  #help h1 { font-size:24px; margin:4px 0 4px; }
+  .helprow { text-align:left; padding:16px; border-radius:var(--r); background:var(--card); font-size:19px; font-weight:700; }
+  .helprow span { display:block; font-size:15px; font-weight:400; color:var(--muted); margin-top:3px; }
+  .helprow.armed span { color:var(--on-bad); }
+  #help p { margin:4px 0; color:var(--muted); font-size:16px; line-height:1.45; }
+
+  nav { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px calc(-1 * var(--padR)) 0 calc(-1 * var(--padL));
+    padding:8px var(--padR) calc(8px + env(safe-area-inset-bottom)) var(--padL); border-top:1px solid var(--line); }
+  nav button { padding:12px 0; border-radius:var(--r); background:none; color:var(--muted); font-size:18px; font-weight:700; }
+  nav button[aria-selected="true"] { background:var(--card2); color:var(--text); }
+  #toast { position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--card2);
+    padding:12px 18px; border-radius:var(--r-lg); font-size:17px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; text-align:center; z-index:20; }
+  #toast.show { opacity:1; }
+  @media (orientation:landscape) and (max-height:520px) {
+    #control.on { display:grid; grid-template-columns:1fr minmax(320px,48%); grid-auto-rows:auto; gap:8px; }
+    #control .padwrap { grid-row:1 / span 5; min-height:0; }
+    #control > :not(.padwrap) { grid-column:2; }
+    .grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .wide { padding:10px 6px; } nav button { padding:8px 0; } .key { padding:6px 0 4px; }
+  }
+</style>
+</head>
+<body>
+<header><b>TV Remote</b><button type="button" id="helpBtn">Help</button></header>
+<div id="offline" role="alert">Can't reach the TV box. Check that the laptop is on and that your phone is on the home Wi-Fi. Then wait a minute.</div>
+
+<!-- Watch: choose something to watch -->
+<section class="view on" id="watch" role="tabpanel" aria-label="Watch">
+  <button class="tile" id="cont" hidden><span>Continue watching</span><b id="contName"></b></button>
+  <div id="groups"></div>
+  <h2 id="savedHead" hidden>Saved</h2>
+  <div class="grid" id="savedGrid"></div>
+  <h2>Where can I watch it?</h2>
+  <form id="search" autocomplete="off">
+    <input id="q" placeholder="Type a film or show" enterkeyhint="search" aria-label="Title to search for">
+    <button class="go" type="submit">Find</button>
+  </form>
+  <details>
+    <summary>More options (for helpers)</summary>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Saved sites</h2><button type="button" id="editSaved" class="link" hidden>Edit</button></div>
+    <p class="hint">Open a site on the TV, then save it so it shows under "Saved".</p>
+    <button type="button" class="wide" id="saveCur">+ Save the site on the TV</button>
+    <h2>Show picture on</h2>
+    <div class="grid seg">
+      <button class="tile" data-display="external"><b>TV</b><span>TV only</span></button>
+      <button class="tile" data-display="clone"><b>Both</b><span>Same picture</span></button>
+      <button class="tile" data-display="internal" data-confirm="1"><b>Laptop</b><span>TV goes black</span></button>
+    </div>
+  </details>
+</section>
+
+<!-- Control: control what's playing -->
+<section class="view" id="control" role="tabpanel" aria-label="Control">
+  <div class="padwrap">
+    <div id="pad" role="application" aria-label="Touchpad: slide to move the arrow on the TV, tap to click, two fingers to scroll">
+      <div>Slide your finger to move the arrow on the TV.<br>Tap here to click.</div></div>
+    <div id="slider" role="slider" aria-label="Scroll the page. Drag, or tap the top or bottom" aria-orientation="vertical">
+      <span class="lbl up">▲</span><div id="thumb">Scroll</div><span class="lbl down">▼</span>
+    </div>
+  </div>
+  <div id="kb">
+    <p>First click the search box on the TV (move the arrow with the pad and tap). Then type here.</p>
+    <form id="kbf" autocomplete="off">
+      <input id="kbt" placeholder="Text for the TV" enterkeyhint="send" autocapitalize="off" autocorrect="off" aria-label="Text to type on the TV">
+      <button class="sm" type="button" id="bksp" aria-label="Delete one letter on the TV">⌫</button>
+      <button class="go" type="submit">Send</button>
+    </form>
+  </div>
+  <div class="row">
+    <button class="key" data-key="left" data-msg="Back 10 seconds" data-repeat="1" aria-label="Back 10 seconds">
+      <svg viewBox="0 0 24 24"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg><small>Back 10s</small></button>
+    <button class="key main" id="play" aria-label="Play or pause">
+      <svg viewBox="0 0 24 24"><path d="M6 5v14l8-7z"/><path d="M16 5v14M20 5v14"/></svg><small>Play / Pause</small></button>
+    <button class="key" data-key="right" data-msg="Skip 10 seconds" data-repeat="1" aria-label="Skip 10 seconds">
+      <svg viewBox="0 0 24 24"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg><small>Skip 10s</small></button>
+  </div>
+  <div class="row">
+    <button class="key" data-key="voldown" data-msg="Quieter" data-repeat="1" aria-label="Volume down">
+      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 12h4"/></svg><small>Quieter</small></button>
+    <button class="key" id="mute" aria-label="Sound off or on">
+      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l4 6M21 9l-4 6"/></svg><small>Mute</small></button>
+    <button class="key" data-key="volup" data-msg="Louder" data-repeat="1" aria-label="Volume up">
+      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 12h4M19 10v4"/></svg><small>Louder</small></button>
+  </div>
+  <div class="row">
+    <button class="wide" id="back" aria-label="Go back to the previous page">← Back</button>
+    <button class="wide" id="popup" aria-label="Close a pop-up or ad tab">Close ad</button>
+    <button class="wide" id="full" aria-label="Make the video fill the screen">Full screen</button>
+  </div>
+  <div class="row2">
+    <button class="wide" id="kbbtn" aria-label="Type text on the TV" aria-expanded="false">Keyboard</button>
+    <button class="wide" id="close" aria-label="Stop watching and close everything">Stop watching</button>
+  </div>
+</section>
+
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-tab="watch">Watch</button>
+  <button role="tab" aria-selected="false" data-tab="control">Control</button>
+</nav>
+
+<!-- Help: problems in plain words, each fixes itself with one tap -->
+<section id="help" role="dialog" aria-label="Help">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h1>What's wrong?</h1><button type="button" class="wide" id="helpClose" style="padding:10px 18px">Close</button></div>
+  <button class="helprow" data-fix="black">The TV is black<span>Sends the picture to the TV again</span></button>
+  <button class="helprow" data-fix="sound">No sound<span>Turns the sound on, at a normal level</span></button>
+  <button class="helprow" data-fix="popup">An ad or pop-up is in the way<span>Closes it</span></button>
+  <button class="helprow" data-fix="esc">Stuck in full screen or a box<span>Goes back one step</span></button>
+  <button class="helprow" id="fixAll">It's frozen or something else is wrong<span>Restarts the TV box screen and opens what you watched last (about 10 seconds)</span></button>
+  <p><b>The phone says it can't reach the TV box:</b> check the phone is on the home Wi-Fi and wait a minute. Still not working? Press the laptop's power button once. If nothing happens, hold it for 5 seconds, wait, and press it again.</p>
+  <p><b>The TV says "No signal":</b> check the TV is on the laptop's HDMI input, and press the laptop's power button once.</p>
+  <p><b>Still stuck?</b> Call the person who set this up for you.</p>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+  document.addEventListener('touchstart', () => {}, { passive:true });   // lets :active show on iOS
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // never run an old cached copy
+
+  // Feedback
+  const toast = $('#toast'); let tt;
+  const say = (m, ms = 3000) => { toast.textContent = m; toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), ms); };
+  let fails = 0;
+  const isOffline = () => fails >= 2;
+  const online = ok => { fails = ok ? 0 : fails + 1; $('#offline').classList.toggle('on', isOffline()); };
+  const buzz = () => navigator.vibrate && navigator.vibrate(10);
+  const FAIL = 'The TV box did not answer. Wait a few seconds and try again.';
+
+  // Sends a command; resolves to the answer text, or null if it failed. Any answer counts as "connected".
+  function send(p, ms = 2500) {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+    return fetch(p, { method:'POST', signal:ac.signal, headers:{ 'X-TV':'1' } })
+      .then(async r => { clearTimeout(t); online(true); return r.ok ? await r.text() : null; })
+      .catch(() => { clearTimeout(t); online(false); return null; });
+  }
+  const post = (p, ms) => send(p, ms).then(x => x !== null);
+  async function act(p, okMsg, el) {
+    if (el) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 250); }
+    buzz();
+    const r = await send(p, 6000);
+    if (r === null) { if (!isOffline()) say(FAIL); } else if (okMsg) say(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+    return r !== null;
+  }
+  const volMsg = r => /^\d+$/.test(r) ? 'Volume ' + r + '%' + (+r >= 80 ? ' (highest)' : '') : 'Volume changed';
+
+  // Two-tap safety for big actions
+  function twoTap(el, label, armedLabel, run) {
+    let armT, armedAt = 0;
+    el.onclick = () => {
+      if (!el.classList.contains('armed')) { el.classList.add('armed'); el.firstChild.textContent = armedLabel; buzz(); armedAt = Date.now();
+        armT = setTimeout(() => { el.classList.remove('armed'); el.firstChild.textContent = label; }, 4000); return; }
+      if (Date.now() - armedAt < 700) return;
+      clearTimeout(armT); el.classList.remove('armed'); el.firstChild.textContent = label; run();
+    };
+  }
+
+  // Touchpad state (declared before tab() uses it)
+  let acc = { x:0, y:0, s:0 }, busy = false, pid = null, pts = {}, lastT = 0, start = 0, moved = 0, multi = false;
+  function resetPad() { acc = { x:0, y:0, s:0 }; pts = {}; multi = false; }
+
+  // Tabs (remembers the last one, so after a phone call you land back on Control)
+  function tab(name) {
+    $$('.view').forEach(v => v.classList.toggle('on', v.id === name));
+    $$('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+    pid = null; resetPad(); try { localStorage.tab = name; } catch {}
+  }
+  $$('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+
+  // Continue watching
+  async function loadLast() {
+    try { const r = await fetch('/last', { cache:'no-store' }); if (!r.ok) { $('#cont').hidden = true; return; }
+      const l = await r.json(); $('#contName').textContent = l.name; $('#cont').hidden = !l.name; } catch {}
+  }
+  $('#cont').onclick = async () => { const n = $('#contName').textContent; say('Opening ' + n + ' on the TV…'); tab('control'); act('/continue', null, $('#cont')); };
+
+  // Saved sites
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const host = u => { try { return new URL(u).host.replace(/^www\./,''); } catch { return u; } };
+  async function loadSaved() {
+    let list;
+    try { const r = await fetch('/saved', { cache:'no-store' }); if (!r.ok) return; list = await r.json(); } catch { return; }
+    const g = $('#savedGrid');
+    g.innerHTML = list.map(s => `<button class="tile" data-site="saved:${esc(s.id)}" data-id="${esc(s.id)}"><b>${esc(s.name)}</b><span class="u">${esc(host(s.url))}</span><span class="x" aria-label="Remove">✕</span></button>`).join('');
+    $('#editSaved').hidden = !list.length; if (!list.length) { g.classList.remove('editing'); $('#editSaved').textContent = 'Edit'; }
+    g.querySelectorAll('[data-site]').forEach(wireSite); $('#savedHead').hidden = !list.length;
+  }
+  $('#editSaved').onclick = () => { const on = $('#savedGrid').classList.toggle('editing'); $('#editSaved').textContent = on ? 'Done' : 'Edit'; };
+  $('#saveCur').onclick = async () => {
+    say('Checking the TV…');
+    let cur = null;
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 6000);
+    try { const r = await fetch('/current', { method:'POST', signal:ac.signal, headers:{ 'X-TV':'1' } }); if (r.ok) cur = await r.json(); } catch {}
+    clearTimeout(t);
+    if (!cur) { say('No site is open on the TV'); return; }
+    const name = prompt('Name for this site:', String(cur.title || host(cur.url)).slice(0, 40));
+    if (!name || !name.trim()) return;
+    if (await post('/save?url=' + encodeURIComponent(cur.url) + '&name=' + encodeURIComponent(name.trim()))) { say('Saved "' + name.trim() + '"'); loadSaved(); }
+    else say('Could not save it. Try again.');
+  };
+
+  // Watch tab
+  function wireSite(b) { b.onclick = async () => {
+    if ($('#savedGrid').classList.contains('editing') && b.dataset.id) {
+      const n = b.querySelector('b').textContent;
+      if (confirm('Remove "' + n + '" from Saved?')) {
+        if (!await post('/unsave?id=' + encodeURIComponent(b.dataset.id))) say('Could not remove it.');
+        loadSaved();
+      }
+      return;
+    }
+    const name = b.querySelector('b').textContent;
+    say('Opening ' + name + ' on the TV…'); tab('control');
+    if (await act('/open?site=' + encodeURIComponent(b.dataset.site) + '&name=' + encodeURIComponent(name), null, b)) setTimeout(loadLast, 500);
+  }; }
+  // Site tiles come from the installer's config (GET /sites), grouped as there.
+  async function loadSites() {
+    let list = [];
+    try { const r = await fetch('/sites', { cache:'no-store' }); if (r.ok) list = await r.json(); } catch {}
+    const groups = {}; list.forEach(s => (groups[s.group || 'Watch'] = groups[s.group || 'Watch'] || []).push(s));
+    $('#groups').innerHTML = Object.keys(groups).map(n => `<h2>${esc(n)}</h2><div class="grid">` +
+      groups[n].map(s => `<button class="tile" data-site="${esc(s.id)}"><b>${esc(s.name)}</b>${s.note ? `<span>${esc(s.note)}</span>` : ''}</button>`).join('') + '</div>').join('');
+    $$('#groups [data-site]').forEach(wireSite);
+  }
+  loadSites();
+  $('#search').onsubmit = async e => {
+    e.preventDefault(); const q = $('#q').value.trim(); if (!q) return;
+    $('#q').blur(); tab('control');
+    act('/search?q=' + encodeURIComponent(q), 'Showing where to watch "' + q + '"');
+  };
+  $$('[data-display]').forEach(b => b.onclick = () => {
+    if (b.dataset.confirm && !confirm('The TV will go black and the picture will only show on the laptop.\n\nTo get it back: tap Help, then "The TV is black".\n\nContinue?')) return;
+    const msg = { external:'Picture on the TV only', internal:'Picture on the laptop only. Help → "The TV is black" brings it back.', clone:'Same picture on TV and laptop' }[b.dataset.display];
+    act('/display?m=' + b.dataset.display, msg, b);
+  });
+
+  // Hold-to-repeat keys (rewind, forward, volume): one request at a time, stops on release, sleep or app switch
+  const stoppers = [];
+  $$('[data-key][data-repeat]').forEach(b => {
+    let rep = null, startT = null, inFlight = false, count = 0;
+    const isVol = /^vol/.test(b.dataset.key);
+    const go = async () => {
+      if (inFlight || count >= 30) return; inFlight = true; count++;
+      const r = await send('/key?k=' + b.dataset.key, 2500); inFlight = false;
+      if (r === null) { if (!isOffline()) say(FAIL); } else if (isVol) say(volMsg(r), 1800);
+    };
+    const stop = () => { clearTimeout(startT); clearInterval(rep); rep = startT = null; };
+    stoppers.push(stop);
+    b.addEventListener('pointerdown', e => {
+      stop(); count = 0; try { b.setPointerCapture(e.pointerId); } catch {}
+      buzz(); if (!isVol) say(b.dataset.msg, 1500); go(); startT = setTimeout(() => rep = setInterval(go, 250), 450);
+    });
+    ['pointerup','pointercancel','lostpointercapture'].forEach(ev => b.addEventListener(ev, stop));
+    b.oncontextmenu = e => e.preventDefault();
+  });
+  const stopAll = () => stoppers.forEach(f => f());
+  addEventListener('blur', stopAll);
+
+  // Play / pause (double taps within 0.7 s are ignored)
+  let lastPlay = 0;
+  $('#play').onclick = () => { if (Date.now() - lastPlay < 700) return; lastPlay = Date.now(); act('/key?k=playpause', 'Play / pause', $('#play')); };
+  $('#mute').onclick = () => act('/key?k=mute', r => r === 'muted' ? 'Sound off' : 'Sound on', $('#mute'));
+  $('#full').onclick = () => act('/key?k=fullscreen', 'Full screen', $('#full'));
+  $('#back').onclick = () => act('/key?k=back', 'Back', $('#back'));
+  $('#popup').onclick = () => act('/key?k=closetab', 'Closed', $('#popup'));
+  twoTap($('#close'), 'Stop watching', 'Tap again to stop', () => {
+    act('/key?k=home', 'Stopped. Pick something under Watch to start again.', $('#close')); tab('watch'); });
+
+  // Help
+  const help = on => { $('#help').classList.toggle('on', on); if (on) buzz(); };
+  $('#helpBtn').onclick = () => help(true);
+  $('#helpClose').onclick = () => help(false);
+  const fixes = {
+    black: ['/display?m=clone', 'Picture sent to the TV. Still black? Check the TV is on the laptop\'s HDMI input.'],
+    sound: ['/key?k=sound', r => (/^\d+$/.test(r) ? 'Sound on, volume ' + r + '%. ' : 'Sound on. ') + 'Also check the TV\'s own volume.'],
+    popup: ['/key?k=closetab', 'Closed. If more pop up, tap it again.'],
+    esc:   ['/key?k=esc', 'Went back one step'],
+  };
+  $$('[data-fix]').forEach(b => b.onclick = () => { const [p, m] = fixes[b.dataset.fix]; act(p, m, b).then(ok => ok && setTimeout(() => help(false), 600)); });
+  twoTap($('#fixAll'), "It's frozen or something else is wrong", 'Tap again to restart', () => {
+    act('/fix', 'Restarting. Give it about 10 seconds.', $('#fixAll')).then(ok => ok && setTimeout(() => help(false), 600)); });
+
+  // Keyboard
+  const kbOpen = on => { $('#kb').classList.toggle('on', on); $('#kbbtn').classList.toggle('on', on);
+    $('#kbbtn').setAttribute('aria-expanded', on); if (on) $('#kbt').focus(); else $('#kbt').blur(); };
+  $('#kbbtn').onclick = () => kbOpen(!$('#kb').classList.contains('on'));
+  ['pointerdown','mousedown'].forEach(ev => $('#bksp').addEventListener(ev, e => e.preventDefault()));   // keep the phone keyboard open
+  $('#bksp').onclick = () => { post('/key?k=backspace'); $('#kbt').focus(); };
+  $('#kbf').onsubmit = async e => {
+    e.preventDefault(); if (e.isComposing) return;
+    const v = $('#kbt').value; $('#kbt').value = '';
+    if (v) await post('/type?t=' + encodeURIComponent(v));
+    await post('/key?k=enter'); say(v ? 'Typed "' + v + '"' : 'Enter');
+  };
+
+  // Touchpad: one finger moves (after a dead zone), tap clicks, two fingers scroll
+  const pad = $('#pad'), SENS = 1.5;
+  if (localStorage.padOK) pad.classList.add('learned');
+  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  setInterval(async () => {
+    if (busy) return;
+    if (Math.abs(acc.x) >= 0.5 || Math.abs(acc.y) >= 0.5) {
+      const dx = Math.round(acc.x), dy = Math.round(acc.y); acc.x -= dx; acc.y -= dy;
+      busy = true; const t0 = Date.now(); const ok = await post(`/mouse?dx=${dx}&dy=${dy}`, 1500);
+      if (!ok || Date.now() - t0 > 300) { acc.x = 0; acc.y = 0; }   // drop stale movement
+      busy = false;
+    } else if (Math.abs(acc.s) >= 40) {
+      const d = clamp(Math.round(acc.s), 480); acc.s = 0;
+      busy = true; await post('/scroll?d=' + d, 1500); busy = false;
+    }
+  }, 30);
+  pad.addEventListener('pointerdown', e => {
+    pts[e.pointerId] = { x:e.clientX, y:e.clientY }; pad.setPointerCapture(e.pointerId);
+    if (Object.keys(pts).length === 1) { pid = e.pointerId; lastT = e.timeStamp; start = Date.now(); moved = 0; multi = false; post('/mouse?dx=0&dy=0', 1500); }   // shows the arrow on the TV
+    else { multi = true; acc.x = 0; acc.y = 0; }
+  });
+  pad.addEventListener('pointermove', e => {
+    const p = pts[e.pointerId]; if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (multi) { if (e.pointerId === pid) acc.s = clamp(acc.s - dy * 5, 960); return; }
+    if (e.pointerId !== pid) return;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (moved < 14) { lastT = e.timeStamp; return; }          // dead zone so taps (and shaky fingers) don't nudge the pointer
+    const dt = Math.max(1, e.timeStamp - lastT); lastT = e.timeStamp;
+    const v = Math.hypot(dx, dy) / dt;                        // px per ms, same feel at 60 Hz and 120 Hz
+    const k = SENS * (1 + Math.min(1.5, v / 0.7));
+    acc.x = clamp(acc.x + dx * k, 400); acc.y = clamp(acc.y + dy * k, 400);
+  });
+  const padEnd = e => {
+    if (!pts[e.pointerId]) return;
+    delete pts[e.pointerId];
+    if (Object.keys(pts).length) return;
+    acc.s = 0;
+    if (!multi && Date.now() - start < 600 && moved < 14) {
+      acc.x = 0; acc.y = 0; post('/click?b=left'); buzz();
+      pad.classList.add('flash'); setTimeout(() => pad.classList.remove('flash'), 120);
+      if (!localStorage.padOK) { localStorage.padOK = 1; pad.classList.add('learned'); }
+    }
+    pid = null; multi = false;
+  };
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => pad.addEventListener(ev, padEnd));
+
+  // Scroll slider: drag and the page follows your finger; a tap on the top or bottom half scrolls one step
+  const sl = $('#slider'), th = $('#thumb'), SCROLL_PER_PX = 6;
+  let sAcc = 0, sBusy = false, sLastY = 0, sY0 = 0, sOn = false, sPid = null, sMoved = 0;
+  sl.addEventListener('pointerdown', e => {
+    if (sOn) return; sOn = true; sPid = e.pointerId; sl.classList.add('drag'); sl.setPointerCapture(e.pointerId);
+    sY0 = sLastY = e.clientY; sAcc = 0; sMoved = 0;
+  });
+  sl.addEventListener('pointermove', e => {
+    if (!sOn || e.pointerId !== sPid) return;
+    sMoved += Math.abs(e.clientY - sLastY);
+    sAcc = clamp(sAcc - (e.clientY - sLastY) * SCROLL_PER_PX, 1200); sLastY = e.clientY;
+    const half = sl.getBoundingClientRect().height / 2 - 40;
+    th.style.top = `calc(50% - 32px + ${clamp(e.clientY - sY0, half)}px)`;
+  });
+  setInterval(async () => {
+    if (!sOn || sBusy || Math.abs(sAcc) < 30) return;
+    const d = clamp(Math.round(sAcc), 600); sAcc -= d;
+    sBusy = true; const t0 = Date.now(); const ok = await post('/scroll?d=' + d, 1500); sBusy = false;
+    if (!ok || Date.now() - t0 > 300) sAcc = 0;             // drop backlog instead of replaying it
+  }, 40);
+  function sEnd(e) {
+    if (e && e.pointerId !== undefined && e.pointerId !== sPid) return;
+    if (sOn && e && e.type === 'pointerup' && sMoved < 8) {     // a tap: one step up or down
+      const r = sl.getBoundingClientRect(); post('/scroll?d=' + (sY0 < r.top + r.height / 2 ? 360 : -360), 1500); buzz();
+    }
+    sOn = false; sPid = null; sAcc = 0; sl.classList.remove('drag'); th.style.top = 'calc(50% - 32px)';
+  }
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => sl.addEventListener(ev, sEnd));
+
+  // Sleep, app switch and waking up
+  document.addEventListener('visibilitychange', () => {
+    pid = null; resetPad(); sEnd(); stopAll();
+    if (!document.hidden) { post('/ping', 2500); loadSaved(); loadLast(); }
+  });
+  setInterval(() => { if (!document.hidden) post('/ping', 2500); }, 15000);
+
+  // Start
+  let startTab = 'watch'; try { if (localStorage.tab === 'control') startTab = 'control'; } catch {}
+  tab(startTab);
+  loadSaved(); loadLast();
+  post('/ping', 2500);
+</script>
+</body>
+</html>
