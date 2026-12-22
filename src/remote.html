@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TV Remote">
@@ -17,7 +17,7 @@
     --line:#2a3342; --on-accent:#06101f; --on-bad:#1a0606; --r:14px; --r-lg:20px;
     --padL:max(14px, env(safe-area-inset-left)); --padR:max(14px, env(safe-area-inset-right)); color-scheme:dark; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { touch-action:manipulation; }
+  *, *::before, *::after { touch-action:pan-x pan-y; }   /* scrolling only: no pinch or double-tap zoom */
   html, body { height:100%; }
   body { margin:0; height:100dvh; background:var(--bg); color:var(--text); font-family:-apple-system, "Segoe UI", system-ui, sans-serif;
     font-size:17px; display:flex; flex-direction:column; padding:max(8px, env(safe-area-inset-top)) var(--padR) 0 var(--padL);
@@ -215,6 +215,10 @@
   document.addEventListener('touchstart', () => {}, { passive:true });   // lets :active show on iOS
   addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // never run an old cached copy
 
+  // No zooming: iPhone Safari ignores the viewport zoom limit, so pinches are also blocked here
+  ['gesturestart','gesturechange','gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive:false });
+
   // Feedback
   const toast = $('#toast'); let tt;
   const say = (m, ms = 3000) => { toast.textContent = m; toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), ms); };
@@ -253,7 +257,7 @@
   }
 
   // Touchpad state (declared before tab() uses it)
-  let acc = { x:0, y:0, s:0 }, busy = false, pid = null, pts = {}, lastT = 0, start = 0, moved = 0, multi = false;
+  let acc = { x:0, y:0, s:0 }, vel = 0, pid = null, pts = {}, lastT = 0, start = 0, moved = 0, multi = false;
   function resetPad() { acc = { x:0, y:0, s:0 }; pts = {}; multi = false; }
 
   // Tabs (remembers the last one, so after a phone call you land back on Control)
@@ -400,24 +404,27 @@
   };
 
   // Touchpad: one finger moves (after a dead zone), tap clicks, two fingers scroll
-  const pad = $('#pad'), SENS = 1.5;
+  const pad = $('#pad');
   if (localStorage.padOK) pad.classList.add('learned');
   const clamp = (v, m) => Math.max(-m, Math.min(m, v));
-  setInterval(async () => {
-    if (busy) return;
-    if (Math.abs(acc.x) >= 0.5 || Math.abs(acc.y) >= 0.5) {
-      const dx = Math.round(acc.x), dy = Math.round(acc.y); acc.x -= dx; acc.y -= dy;
-      busy = true; const t0 = Date.now(); const ok = await post(`/mouse?dx=${dx}&dy=${dy}`, 1500);
-      if (!ok || Date.now() - t0 > 300) { acc.x = 0; acc.y = 0; }   // drop stale movement
-      busy = false;
-    } else if (Math.abs(acc.s) >= 40) {
-      const d = clamp(Math.round(acc.s), 480); acc.s = 0;
-      busy = true; await post('/scroll?d=' + d, 1500); busy = false;
-    }
-  }, 30);
+  // Movement goes out at once, up to 3 messages at a time, so one slow Wi-Fi moment doesn't hold up the rest.
+  // Nothing is thrown away: what couldn't be sent yet is added to the next message (moves add up, so order doesn't matter).
+  let flying = 0, lastSend = 0;
+  function pump() {
+    if (flying >= 3 || Date.now() - lastSend < 12) return;
+    const dx = Math.round(acc.x), dy = Math.round(acc.y); let p = null;
+    if (dx || dy) { acc.x -= dx; acc.y -= dy; p = `/mouse?px=1&dx=${dx}&dy=${dy}`; }
+    else if (Math.abs(acc.s) >= 40) { p = '/scroll?d=' + clamp(Math.round(acc.s), 480); acc.s = 0; }
+    if (!p) return;
+    flying++; lastSend = Date.now();
+    post(p, 1500).then(ok => { flying--; if (!ok) { acc.x = acc.y = acc.s = 0; } else pump(); });
+  }
+  setInterval(pump, 12);
+  // A click waits (at most 0.4 s) until the arrow has arrived
+  const settle = async () => { for (let i = 0; i < 40 && (flying || Math.abs(acc.x) >= 0.5 || Math.abs(acc.y) >= 0.5); i++) await new Promise(r => setTimeout(r, 10)); };
   pad.addEventListener('pointerdown', e => {
     pts[e.pointerId] = { x:e.clientX, y:e.clientY }; pad.setPointerCapture(e.pointerId);
-    if (Object.keys(pts).length === 1) { pid = e.pointerId; lastT = e.timeStamp; start = Date.now(); moved = 0; multi = false; post('/mouse?dx=0&dy=0', 1500); }   // shows the arrow on the TV
+    if (Object.keys(pts).length === 1) { pid = e.pointerId; lastT = e.timeStamp; start = Date.now(); moved = 0; vel = 0; multi = false; post('/mouse?px=1&dx=0&dy=0', 1500); }   // shows the arrow on the TV
     else { multi = true; acc.x = 0; acc.y = 0; }
   });
   pad.addEventListener('pointermove', e => {
@@ -428,9 +435,9 @@
     moved += Math.abs(dx) + Math.abs(dy);
     if (moved < 14) { lastT = e.timeStamp; return; }          // dead zone so taps (and shaky fingers) don't nudge the pointer
     const dt = Math.max(1, e.timeStamp - lastT); lastT = e.timeStamp;
-    const v = Math.hypot(dx, dy) / dt;                        // px per ms, same feel at 60 Hz and 120 Hz
-    const k = SENS * (1 + Math.min(1.5, v / 0.7));
-    acc.x = clamp(acc.x + dx * k, 400); acc.y = clamp(acc.y + dy * k, 400);
+    vel += (Math.hypot(dx, dy) / dt - vel) * 0.5;             // px per ms, smoothed, same feel at 60 Hz and 120 Hz
+    const k = 1.3 + 8 * Math.min(1, vel / 1.1);               // slow finger: precise; fast finger: across the screen
+    acc.x = clamp(acc.x + dx * k, 1500); acc.y = clamp(acc.y + dy * k, 1500); pump();
   });
   const padEnd = e => {
     if (!pts[e.pointerId]) return;
@@ -438,7 +445,7 @@
     if (Object.keys(pts).length) return;
     acc.s = 0;
     if (!multi && Date.now() - start < 600 && moved < 14) {
-      acc.x = 0; acc.y = 0; post('/click?b=left'); buzz();
+      settle().then(() => post('/click?b=left')); buzz();
       pad.classList.add('flash'); setTimeout(() => pad.classList.remove('flash'), 120);
       if (!localStorage.padOK) { localStorage.padOK = 1; pad.classList.add('learned'); }
     }
@@ -463,8 +470,8 @@
   setInterval(async () => {
     if (!sOn || sBusy || Math.abs(sAcc) < 30) return;
     const d = clamp(Math.round(sAcc), 600); sAcc -= d;
-    sBusy = true; const t0 = Date.now(); const ok = await post('/scroll?d=' + d, 1500); sBusy = false;
-    if (!ok || Date.now() - t0 > 300) sAcc = 0;             // drop backlog instead of replaying it
+    sBusy = true; const ok = await post('/scroll?d=' + d, 1500); sBusy = false;
+    if (!ok) sAcc = 0;
   }, 40);
   function sEnd(e) {
     if (e && e.pointerId !== undefined && e.pointerId !== sPid) return;

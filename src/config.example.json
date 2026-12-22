@@ -34,9 +34,9 @@
                   },
                   {
                       "id":  "max",
-                      "name":  "Max",
+                      "name":  "HBO Max",
                       "group":  "More services",
-                      "url":  "https://www.max.com"
+                      "url":  "https://www.hbomax.com"
                   },
                   {
                       "id":  "twitch",

@@ -42,9 +42,16 @@ function Open-InBrave($url) {
   $p = Get-BraveWin
   if (-not $p) { & "$root\start-brave.ps1" -Fullscreen -Url $url; return }
   [TV.Keys]::Press(0x87); [TV.Keys]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 200
+  # The address bar can't be used in full screen: leave a full-screen video first (Esc), then the full-screen window (F11). Keep-Full brings it back.
+  foreach ($k in 0x1B, 0x7A) {
+    if (-not [TV.Keys]::IsFull($p.MainWindowHandle)) { break }
+    [TV.Keys]::Press($k); foreach ($i in 1..8) { Start-Sleep -Milliseconds 80; if (-not [TV.Keys]::IsFull($p.MainWindowHandle)) { break } }
+  }
+  Start-Sleep -Milliseconds 150
   [System.Windows.Forms.SendKeys]::SendWait('^l'); Start-Sleep -Milliseconds 150
   $safe = [regex]::Replace($url, '[+^%~(){}\[\]]', '{$0}')
-  [System.Windows.Forms.SendKeys]::SendWait($safe); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+  # DELETE drops Brave's own suggestion, so "youtube.com" can't turn into an old video
+  [System.Windows.Forms.SendKeys]::SendWait($safe + '{DELETE}'); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
 function Get-BraveWin {
   $p = Get-Process brave -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.SessionId -eq $mySession } | Select-Object -First 1
@@ -85,6 +92,12 @@ function Focus-Brave {
   if ($p) { [TV.Keys]::Press(0x87); [TV.Keys]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 150 }
 }
 
+# Back / Skip 10 seconds. YouTube's arrow keys only jump 5 seconds, so press twice there.
+function Skip-Video([byte]$key) {
+  Focus-Brave; [TV.Keys]::Press($key)
+  $p = Get-BraveWin; if ($p -and $p.MainWindowTitle -match 'YouTube [-–] Brave$') { Start-Sleep -Milliseconds 40; [TV.Keys]::Press($key) }
+}
+
 # Sites saved from the phone (shared by both accounts)
 $savedFile = "$data\saved.json"
 function Get-Saved {
@@ -97,7 +110,7 @@ function List-Json($list) { '[' + ((@($list) | Where-Object { $_ } | ForEach-Obj
 function Set-Saved($list) {
   $list = @($list | Select-Object -Last 60)
   $tmp = "$savedFile.tmp"; [IO.File]::WriteAllText($tmp, (List-Json $list), (New-Object Text.UTF8Encoding $false))
-  if (Test-Path $savedFile) { [IO.File]::Replace($tmp, $savedFile, $null) } else { Move-Item $tmp $savedFile }
+  Move-Item $tmp $savedFile -Force -ErrorAction Stop
 }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -210,8 +223,8 @@ function Handle-Request($ctx) {
         'tab'        { [TV.Keys]::Press(0x09) }
         'up'         { [TV.Keys]::Press(0x26) }
         'down'       { [TV.Keys]::Press(0x28) }
-        'left'       { Focus-Brave; [TV.Keys]::Press(0x25) }
-        'right'      { Focus-Brave; [TV.Keys]::Press(0x27) }
+        'left'       { Skip-Video 0x25 }
+        'right'      { Skip-Video 0x27 }
         default      { $status = 400; $body = 'unknown key' }
       }
     }
@@ -221,8 +234,10 @@ function Handle-Request($ctx) {
     }
     elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/mouse') {
       $dx = [int][double]$req.QueryString['dx']; $dy = [int][double]$req.QueryString['dy']
+      $script:lastTouch = Get-Date
       if ($autoHide) { [TV.Cur]::Show(); $script:lastMove = Get-Date }
-      [TV.Keys]::mouse_event(0x0001, [Math]::Max(-400,[Math]::Min(400,$dx)), [Math]::Max(-400,[Math]::Min(400,$dy)), 0, [UIntPtr]::Zero)
+      if ($req.QueryString['px']) { [TV.Mover]::Move([Math]::Max(-2000,[Math]::Min(2000,$dx)), [Math]::Max(-2000,[Math]::Min(2000,$dy))) }
+      else { [TV.Keys]::mouse_event(0x0001, [Math]::Max(-400,[Math]::Min(400,$dx)), [Math]::Max(-400,[Math]::Min(400,$dy)), 0, [UIntPtr]::Zero) }   # phones that still have the old page open
     }
     elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/click') {
       if ($req.QueryString['b'] -eq 'right') { [TV.Keys]::mouse_event(0x0008,0,0,0,[UIntPtr]::Zero); [TV.Keys]::mouse_event(0x0010,0,0,0,[UIntPtr]::Zero) }
@@ -245,7 +260,9 @@ function Handle-Request($ctx) {
   switch ($script:afterKind) {
     'open' { $a = $script:afterArg; Keep-Full { Open-InBrave $a } }
     'back' { Keep-Full { Focus-Brave; [TV.Keys]::Press(0x12, 0x25) } }
-    'closetab' { Focus-Brave; [TV.Keys]::Press(0x11, 0x57) }
+    'closetab' { $had = Get-BraveWin; Focus-Brave; [TV.Keys]::Press(0x11, 0x57); Start-Sleep -Milliseconds 900
+                 if ($had -and -not (Get-BraveWin)) { Start-Sleep -Milliseconds 600; Restart-Brave; break }   # it was the only tab: open what they were watching again
+                 $p = Get-BraveWin; if ($p -and -not [TV.Keys]::IsFull($p.MainWindowHandle)) { [TV.Keys]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; [TV.Keys]::Press(0x7A) } }   # pop-ups knock Brave out of full screen
     'fix'  { Start-Process "$env:WINDIR\System32\DisplaySwitch.exe" -ArgumentList '/clone'
              try { [TVAudio.Sound]::PreferTv('Display Audio|HDMI|\bTV\b') | Out-Null; [TVAudio.Sound]::SetMute($false); if ([TVAudio.Sound]::Level() -lt 25) { [TVAudio.Sound]::SetLevel(40) } } catch {}
              Restart-Brave }
@@ -307,6 +324,23 @@ function Update-Screen {
     $script:screenDark = $false
   }
 }
+# Moves the arrow by an exact distance. Plain mouse moves go through Windows' acceleration, which makes the arrow jump when messages bunch up.
+Add-Type -Namespace TV -Name Mover -MemberDefinition @"
+[StructLayout(LayoutKind.Sequential)] public struct PT { public int X, Y; }
+[DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
+[DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+[DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, int data, UIntPtr extra);
+static double x = -99, y = -99;
+public static void Move(int dx, int dy) {
+  PT p; if (!GetCursorPos(out p)) return;
+  if (Math.Abs(p.X - x) > 2) x = p.X; if (Math.Abs(p.Y - y) > 2) y = p.Y;   // moved by something else: start from there
+  if (dx == 0 && dy == 0) return;
+  int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+  x = Math.Max(0, Math.Min(w - 1, x + dx)); y = Math.Max(0, Math.Min(h - 1, y + dy));
+  mouse_event(0x8001, (int)((x + 0.5) * 65536 / w), (int)((y + 0.5) * 65536 / h), 0, UIntPtr.Zero);
+}
+"@
+$lastTouch = Get-Date 0
 $startedAt = (Get-Item $PSCommandPath).LastWriteTime
 # Only the Windows account that is on screen answers the phone, so the remote always controls what's on the TV.
 $mySession = (Get-Process -Id $PID).SessionId
@@ -323,8 +357,9 @@ while ($true) {
       if ($pending.Wait(250)) { try { Handle-Request $pending.Result } catch {}; $pending = $listener.GetContextAsync() }
     } catch { try { $listener.Close() } catch {}; $listener = $null; $pending = $null; Start-Sleep -Seconds 1; continue }   # start a fresh listener next round
     Update-Cursor
-    Update-Screen
-    if ((Get-Date) -gt $nextAudio) { $nextAudio = (Get-Date).AddSeconds(30); try { [TVAudio.Sound]::PreferTv('Display Audio|HDMI|\bTV\b') | Out-Null } catch {} }
+    $idle = ((Get-Date) - $lastTouch).TotalSeconds -gt 2   # the slower checks wait while someone is moving the arrow
+    if ($idle) { Update-Screen }
+    if ($idle -and (Get-Date) -gt $nextAudio) { $nextAudio = (Get-Date).AddSeconds(30); try { [TVAudio.Sound]::PreferTv('Display Audio|HDMI|\bTV\b') | Out-Null } catch {} }
     if ($lastUse -gt $lastUseWritten.AddMinutes(1)) { try { Set-Content "$data\lastuse.txt" $lastUse.ToString('o') -ErrorAction Stop; $lastUseWritten = $lastUse } catch {} }
   } else { Start-Sleep -Seconds 1 }
   if ((Get-Item $PSCommandPath).LastWriteTime -gt $startedAt) { break }   # this file was updated: quit, and the watchdog starts the new version
