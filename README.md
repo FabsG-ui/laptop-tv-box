@@ -44,6 +44,7 @@ Setup has a page of tick-boxes for the phone remote. Untick anything the person 
 | Picture on | Choose TV, laptop or both |
 | Volume limit | Louder stops at 80% |
 | Nightly refresh | Closes the browser at night to keep it fast |
+| Dim laptop | Dims the laptop screen while the TV is off |
 | Hide arrow | Hides the mouse arrow on the TV when it isn't moving |
 
 From PowerShell, use `-Disable`, for example `.\install.ps1 -All -Disable keyboard,display`. To change your choices later, run setup again. The choices are saved under `"features"` in `config.json`.

@@ -282,6 +282,32 @@ function Update-Cursor {
   if ($p.X -ne $script:lastPos.X -or $p.Y -ne $script:lastPos.Y) { $script:lastPos = $p; $script:lastMove = Get-Date; [TV.Cur]::Show() }
   elseif (((Get-Date) - $script:lastMove).TotalSeconds -gt 3) { [TV.Cur]::Hide() }
 }
+# Laptop screen off while the TV is off (or unplugged), back on when the TV comes back. TV account only.
+Add-Type -Namespace TVScr -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+$screenCare = ($cfg.features.dimLaptop -ne $false) -and ($env:USERNAME -eq [string]$cfg.tvAccount); $nextScreen = Get-Date; $screenDark = $false; $darkAt = Get-Date 0
+# Never use "monitor off" here: on this laptop it sends the whole PC into Modern Standby.
+$panelLevel = 100
+try { $panelLevel = [int](Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness; if ($panelLevel -lt 20) { $panelLevel = 100 } } catch {}
+function Set-Panel([int]$level) {
+  try { $m = Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1
+        Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte]$level } -ErrorAction Stop | Out-Null } catch {}
+}
+function Update-Screen {
+  if (-not $screenCare -or (Get-Date) -lt $script:nextScreen) { return }
+  $script:nextScreen = (Get-Date).AddSeconds(5)
+  try { $mons = @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorConnectionParams -ErrorAction Stop | Where-Object Active) } catch { return }
+  $tv = @($mons | Where-Object { $_.VideoOutputTechnology -ne 2147483648 }).Count -gt 0     # 0x80000000 = the laptop's own screen
+  $own = @($mons | Where-Object { $_.VideoOutputTechnology -eq 2147483648 }).Count -gt 0
+  if (-not $tv -and $own) {
+    if (-not $script:screenDark) {   # dim once; if someone turns the brightness back up, leave it
+      Set-Panel 0; $script:screenDark = $true; $script:darkAt = Get-Date
+    }
+  } elseif ($tv -and $script:screenDark) {
+    Set-Panel $script:panelLevel
+    $script:screenDark = $false
+  }
+}
+$startedAt = (Get-Item $PSCommandPath).LastWriteTime
 # Only the Windows account that is on screen answers the phone, so the remote always controls what's on the TV.
 $mySession = (Get-Process -Id $PID).SessionId
 $listener = $null; $pending = $null; $quietUntil = Get-Date; $lastUse = Get-Date; $lastUseWritten = Get-Date 0; $nextAudio = Get-Date
@@ -297,7 +323,9 @@ while ($true) {
       if ($pending.Wait(250)) { try { Handle-Request $pending.Result } catch {}; $pending = $listener.GetContextAsync() }
     } catch { try { $listener.Close() } catch {}; $listener = $null; $pending = $null; Start-Sleep -Seconds 1; continue }   # start a fresh listener next round
     Update-Cursor
+    Update-Screen
     if ((Get-Date) -gt $nextAudio) { $nextAudio = (Get-Date).AddSeconds(30); try { [TVAudio.Sound]::PreferTv('Display Audio|HDMI|\bTV\b') | Out-Null } catch {} }
     if ($lastUse -gt $lastUseWritten.AddMinutes(1)) { try { Set-Content "$data\lastuse.txt" $lastUse.ToString('o') -ErrorAction Stop; $lastUseWritten = $lastUse } catch {} }
   } else { Start-Sleep -Seconds 1 }
+  if ((Get-Item $PSCommandPath).LastWriteTime -gt $startedAt) { break }   # this file was updated: quit, and the watchdog starts the new version
 }

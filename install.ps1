@@ -42,7 +42,7 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { Fail 'Please run this from PowerShell opened with "Run as administrator".' }
 # "-Disable a,b" arrives as one string when run with -File (as Setup.exe does), so split it here
 $Disable = @($Disable | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
-$known = 'help','continue','search','saved','keyboard','touchpad','display','volumeCap','nightly','pointer'
+$known = 'help','continue','search','saved','keyboard','touchpad','display','volumeCap','nightly','pointer','dimLaptop'
 $bad = $Disable | Where-Object { $_ -notin $known }
 if ($bad) { Fail "Unknown feature: $($bad -join ', '). Choose from: $($known -join ', ')" }
 if ($All) { if (-not $TvAccount) { $TvAccount = 'TV' }; $Kiosk = $AutoSignIn = $InstallBrave = $BravePolicies = $TunePower = $NoUpdateRestarts = $true }
@@ -69,7 +69,7 @@ try {
   }
   # Feature choices are applied on every run, so running setup again can switch them on or off
   $cfg = Get-Content "$data\config.json" -Raw | ConvertFrom-Json
-  $feat = [ordered]@{}; foreach ($n in 'help','continue','search','saved','keyboard','touchpad','display','volumeCap') { $feat[$n] = $n -notin $Disable }
+  $feat = [ordered]@{}; foreach ($n in 'help','continue','search','saved','keyboard','touchpad','display','volumeCap','dimLaptop') { $feat[$n] = $n -notin $Disable }
   $cfg | Add-Member -NotePropertyName features -NotePropertyValue $feat -Force
   $cfg | Add-Member -NotePropertyName hidePointer -NotePropertyValue ('pointer' -notin $Disable) -Force
   $cfg | ConvertTo-Json -Depth 5 | Set-Content "$data\config.json" -Encoding UTF8

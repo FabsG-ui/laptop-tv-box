@@ -40,6 +40,7 @@ Name: "f_touchpad"; Description: "Touchpad and scroll bar";                     
 Name: "f_display";  Description: "Choose picture on TV, laptop or both";                    GroupDescription: "Phone remote features (untick what you don't want):"
 Name: "f_volcap";   Description: "Louder stops at 80% (protects ears and speakers)";        GroupDescription: "Phone remote features (untick what you don't want):"
 Name: "f_nightly";  Description: "Refresh the browser at night to keep it fast";            GroupDescription: "Phone remote features (untick what you don't want):"
+Name: "f_dim";      Description: "Dim the laptop screen while the TV is off";               GroupDescription: "Phone remote features (untick what you don't want):"
 Name: "f_pointer";  Description: "Hide the mouse arrow on the TV when it isn't moving";     GroupDescription: "Phone remote features (untick what you don't want):"
 
 [UninstallRun]
@@ -66,6 +67,7 @@ begin
   if not WizardIsTaskSelected('f_display') then Off := Off + ',display';
   if not WizardIsTaskSelected('f_volcap') then Off := Off + ',volumeCap';
   if not WizardIsTaskSelected('f_nightly') then Off := Off + ',nightly';
+  if not WizardIsTaskSelected('f_dim') then Off := Off + ',dimLaptop';
   if not WizardIsTaskSelected('f_pointer') then Off := Off + ',pointer';
   if Off <> '' then Result := Result + ' -Disable ' + Copy(Off, 2, Length(Off) - 1);
 end;
