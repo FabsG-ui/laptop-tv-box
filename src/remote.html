@@ -31,6 +31,7 @@
 
   .view { flex:1; display:none; flex-direction:column; gap:10px; min-height:0; overflow-y:auto; overflow-x:hidden; }
   .view.on { display:flex; }
+  .off { display:none !important; }
   .view > * { min-width:0; }
   #watch { padding-bottom:12px; }
 
@@ -118,27 +119,27 @@
 </style>
 </head>
 <body>
-<header><b>TV Remote</b><button type="button" id="helpBtn">Help</button></header>
+<header><b>TV Remote</b><button type="button" id="helpBtn" data-feature="help">Help</button></header>
 <div id="offline" role="alert">Can't reach the TV box. Check that the laptop is on and that your phone is on the home Wi-Fi. Then wait a minute.</div>
 
 <!-- Watch: choose something to watch -->
 <section class="view on" id="watch" role="tabpanel" aria-label="Watch">
-  <button class="tile" id="cont" hidden><span>Continue watching</span><b id="contName"></b></button>
+  <button class="tile" id="cont" data-feature="continue" hidden><span>Continue watching</span><b id="contName"></b></button>
   <div id="groups"></div>
   <h2 id="savedHead" hidden>Saved</h2>
-  <div class="grid" id="savedGrid"></div>
-  <h2>Where can I watch it?</h2>
-  <form id="search" autocomplete="off">
+  <div class="grid" id="savedGrid" data-feature="saved"></div>
+  <h2 data-feature="search">Where can I watch it?</h2>
+  <form id="search" data-feature="search" autocomplete="off">
     <input id="q" placeholder="Type a film or show" enterkeyhint="search" aria-label="Title to search for">
     <button class="go" type="submit">Find</button>
   </form>
   <details>
     <summary>More options (for helpers)</summary>
-    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Saved sites</h2><button type="button" id="editSaved" class="link" hidden>Edit</button></div>
-    <p class="hint">Open a site on the TV, then save it so it shows under "Saved".</p>
-    <button type="button" class="wide" id="saveCur">+ Save the site on the TV</button>
-    <h2>Show picture on</h2>
-    <div class="grid seg">
+    <div data-feature="saved" style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Saved sites</h2><button type="button" id="editSaved" class="link" hidden>Edit</button></div>
+    <p class="hint" data-feature="saved">Open a site on the TV, then save it so it shows under "Saved".</p>
+    <button type="button" class="wide" id="saveCur" data-feature="saved">+ Save the site on the TV</button>
+    <h2 data-feature="display">Show picture on</h2>
+    <div class="grid seg" data-feature="display">
       <button class="tile" data-display="external"><b>TV</b><span>TV only</span></button>
       <button class="tile" data-display="clone"><b>Both</b><span>Same picture</span></button>
       <button class="tile" data-display="internal" data-confirm="1"><b>Laptop</b><span>TV goes black</span></button>
@@ -148,7 +149,7 @@
 
 <!-- Control: control what's playing -->
 <section class="view" id="control" role="tabpanel" aria-label="Control">
-  <div class="padwrap">
+  <div class="padwrap" data-feature="touchpad">
     <div id="pad" role="application" aria-label="Touchpad: slide to move the arrow on the TV, tap to click, two fingers to scroll">
       <div>Slide your finger to move the arrow on the TV.<br>Tap here to click.</div></div>
     <div id="slider" role="slider" aria-label="Scroll the page. Drag, or tap the top or bottom" aria-orientation="vertical">
@@ -185,7 +186,7 @@
     <button class="wide" id="full" aria-label="Make the video fill the screen">Full screen</button>
   </div>
   <div class="row2">
-    <button class="wide" id="kbbtn" aria-label="Type text on the TV" aria-expanded="false">Keyboard</button>
+    <button class="wide" id="kbbtn" data-feature="keyboard" aria-label="Type text on the TV" aria-expanded="false">Keyboard</button>
     <button class="wide" id="close" aria-label="Stop watching and close everything">Stop watching</button>
   </div>
 </section>
@@ -266,7 +267,7 @@
   // Continue watching
   async function loadLast() {
     try { const r = await fetch('/last', { cache:'no-store' }); if (!r.ok) { $('#cont').hidden = true; return; }
-      const l = await r.json(); $('#contName').textContent = l.name; $('#cont').hidden = !l.name; } catch {}
+      const l = await r.json(); $('#contName').textContent = l.name; $('#cont').hidden = !l.name || feat.continue === false; } catch {}
   }
   $('#cont').onclick = async () => { const n = $('#contName').textContent; say('Opening ' + n + ' on the TV…'); tab('control'); act('/continue', null, $('#cont')); };
 
@@ -319,6 +320,15 @@
     $$('#groups [data-site]').forEach(wireSite);
   }
   loadSites();
+
+  // Features the installer let the owner switch off (GET /features). Everything is on unless the config says otherwise.
+  const feat = {};
+  fetch('/features', { cache:'no-store' }).then(r => r.ok ? r.json() : {}).then(f => {
+    Object.assign(feat, f);
+    $$('[data-feature]').forEach(el => el.classList.toggle('off', f[el.dataset.feature] === false));
+    if (f.keyboard === false) $('#kbbtn').parentElement.style.gridTemplateColumns = '1fr';
+    if (f.continue === false) $('#cont').hidden = true;
+  }).catch(() => {});
   $('#search').onsubmit = async e => {
     e.preventDefault(); const q = $('#q').value.trim(); if (!q) return;
     $('#q').blur(); tab('control');

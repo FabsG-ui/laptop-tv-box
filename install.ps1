@@ -6,6 +6,7 @@
     .\install.ps1                         # remote for the account that is signed in
     .\install.ps1 -TvAccount TV -Kiosk    # also a separate "TV" account, locked to the browser
     .\install.ps1 -All                    # everything below
+    .\install.ps1 -Disable keyboard,saved # leave out remote features (see -Disable below)
 
   Every change is recorded in %ProgramData%\LaptopTVBox\install-state.json so uninstall.ps1 can undo it.
   A log is written to %ProgramData%\LaptopTVBox\install.log. Exit code 0 = success, 1 = failed.
@@ -20,7 +21,15 @@ param(
   [switch]$BravePolicies,        # no sign-in/sync/password saving, pop-ups blocked, ad blocker, no history
   [switch]$TunePower,            # never sleep, screen always on, lid does nothing, no lock screen after wake
   [switch]$NoUpdateRestarts,     # Windows Update won't restart while someone is signed in
-  [switch]$All
+  [switch]$All,
+  # Remote features to leave out. Everything is on by default.
+  #   help      the Help button with one-tap fixes      continue   "Continue watching"
+  #   search    "Where can I watch it?"                  saved      saving sites from the phone
+  #   keyboard  typing on the TV from the phone          touchpad   touchpad and scroll bar
+  #   display   "Show picture on TV / Both / Laptop"     volumeCap  Louder stops at 80%
+  #   nightly   closing the browser at night to free memory
+  #   pointer   hiding the mouse arrow on the TV when it isn't moving
+  [string[]]$Disable = @()
 )
 $ErrorActionPreference = 'Stop'
 $data = Join-Path $env:ProgramData 'LaptopTVBox'
@@ -31,6 +40,11 @@ function Fail($m) { Write-Host "SETUP FAILED: $m" -ForegroundColor Red; Write-Ho
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { Fail 'Please run this from PowerShell opened with "Run as administrator".' }
+# "-Disable a,b" arrives as one string when run with -File (as Setup.exe does), so split it here
+$Disable = @($Disable | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
+$known = 'help','continue','search','saved','keyboard','touchpad','display','volumeCap','nightly','pointer'
+$bad = $Disable | Where-Object { $_ -notin $known }
+if ($bad) { Fail "Unknown feature: $($bad -join ', '). Choose from: $($known -join ', ')" }
 if ($All) { if (-not $TvAccount) { $TvAccount = 'TV' }; $Kiosk = $AutoSignIn = $InstallBrave = $BravePolicies = $TunePower = $NoUpdateRestarts = $true }
 if ($TvAccount -and $TvAccount -notmatch '^[A-Za-z0-9_-]{1,20}$') { Fail "The TV account name '$TvAccount' should be letters and numbers only." }
 
@@ -53,6 +67,13 @@ try {
     $cfg.port = $Port; $cfg.tvAccount = $(if ($TvAccount) { $TvAccount } else { $meShort })
     $cfg | ConvertTo-Json -Depth 5 | Set-Content "$data\config.json" -Encoding UTF8
   }
+  # Feature choices are applied on every run, so running setup again can switch them on or off
+  $cfg = Get-Content "$data\config.json" -Raw | ConvertFrom-Json
+  $feat = [ordered]@{}; foreach ($n in 'help','continue','search','saved','keyboard','touchpad','display','volumeCap') { $feat[$n] = $n -notin $Disable }
+  $cfg | Add-Member -NotePropertyName features -NotePropertyValue $feat -Force
+  $cfg | Add-Member -NotePropertyName hidePointer -NotePropertyValue ('pointer' -notin $Disable) -Force
+  $cfg | ConvertTo-Json -Depth 5 | Set-Content "$data\config.json" -Encoding UTF8
+  if ($Disable) { Write-Host "   Left out: $($Disable -join ', ')" }
   if (-not (Test-Path "$data\saved.json")) { Set-Content "$data\saved.json" '[]' -Encoding ASCII }
 
   if ($InstallBrave -and -not (Test-Path $braveExe)) {
@@ -139,7 +160,7 @@ try {
     if ($acct -in $tvSide) {
       Register-ScheduledTask -TaskName "Laptop TV Box - sign-in setup ($who)" -Action (& $ps 'tv-logon.ps1') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $acct) -Principal $p -Settings $short -Force | Out-Null
       Register-ScheduledTask -TaskName "Laptop TV Box - QR ($who)" -Action (& $ps 'update-qr.ps1') -Trigger (New-ScheduledTaskTrigger -Daily -At '23:59') -Principal $p -Settings $short -Force | Out-Null
-      Register-ScheduledTask -TaskName "Laptop TV Box - nightly refresh ($who)" -Action (& $ps 'nightly.ps1') -Trigger (New-ScheduledTaskTrigger -Daily -At 5am) -Principal $p -Settings $short -Force | Out-Null
+      if ('nightly' -notin $Disable) { Register-ScheduledTask -TaskName "Laptop TV Box - nightly refresh ($who)" -Action (& $ps 'nightly.ps1') -Trigger (New-ScheduledTaskTrigger -Daily -At 5am) -Principal $p -Settings $short -Force | Out-Null }
     }
   }
   # One invisible watchdog for the whole PC

@@ -29,6 +29,25 @@ It's made for people who aren't into tech. A family member sets it up once, prin
 
 Only legal streaming services are included. You choose the tiles in `config.json`.
 
+### Choosing features
+
+Setup has a page of tick-boxes for the phone remote. Untick anything the person won't need, so the remote stays simple:
+
+| Feature | What it is |
+|---|---|
+| Help | Help button with one-tap fixes |
+| Continue watching | Reopens the last thing that was on |
+| Search | "Where can I watch it?" |
+| Saved sites | Save sites from the phone |
+| Keyboard | Type on the TV from the phone |
+| Touchpad | Touchpad and scroll bar |
+| Picture on | Choose TV, laptop or both |
+| Volume limit | Louder stops at 80% |
+| Nightly refresh | Closes the browser at night to keep it fast |
+| Hide arrow | Hides the mouse arrow on the TV when it isn't moving |
+
+From PowerShell, use `-Disable`, for example `.\install.ps1 -All -Disable keyboard,display`. To change your choices later, run setup again. The choices are saved under `"features"` in `config.json`.
+
 ## Setting it up (for the helper, about 20 minutes)
 
 1. **Connect the laptop** to the TV with HDMI. Keep it plugged into power. On the TV, choose that HDMI input.

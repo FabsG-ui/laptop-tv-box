@@ -17,6 +17,10 @@ foreach ($s in $cfg.sites) { if ($s.id -and $s.url -match '^https?://') { $sites
 $sitesJson = ConvertTo-Json @($siteList) -Compress; if ($siteList.Count -eq 1) { $sitesJson = "[$sitesJson]" }; if (-not $siteList) { $sitesJson = '[]' }
 $homeUrl = "http://localhost:$port/start"
 $searchUrl = if ($cfg.searchUrl) { [string]$cfg.searchUrl } else { 'https://www.justwatch.com/us/search?q=' }
+# Optional features (the installer's tick-boxes). Missing = on.
+$features = [ordered]@{ help = $true; continue = $true; search = $true; saved = $true; keyboard = $true; touchpad = $true; display = $true; volumeCap = $true }
+if ($cfg.features) { foreach ($p in $cfg.features.PSObject.Properties) { if ($features.Contains($p.Name)) { $features[$p.Name] = [bool]$p.Value } } }
+$featuresJson = ConvertTo-Json $features -Compress
 
 Add-Type -Namespace TV -Name Keys -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -58,7 +62,7 @@ function Restart-Brave {
 }
 function Set-Sound([int]$delta) {
   [TVAudio.Sound]::SetMute($false)
-  $l = [TVAudio.Sound]::Level(); $v = $l + $delta; if ($delta -gt 0) { $v = [Math]::Min([Math]::Max($l, 80), $v) }   # never past 80% by pressing Louder
+  $l = [TVAudio.Sound]::Level(); $v = $l + $delta; if ($delta -gt 0 -and $features.volumeCap) { $v = [Math]::Min([Math]::Max($l, 80), $v) }   # never past 80% by pressing Louder
   $v = [Math]::Max(0, [Math]::Min(100, $v)); [TVAudio.Sound]::SetLevel($v); "$v"
 }
 
@@ -148,6 +152,7 @@ function Handle-Request($ctx) {
         try { [IO.File]::WriteAllText("$data\last.json", (ConvertTo-Json ([ordered]@{ name = $nm.Substring(0,[Math]::Min(40,$nm.Length)); url = $u }) -Compress)) } catch {}
       } else { $status = 400; $body = 'unknown site' }
     }
+    elseif ($req.HttpMethod -eq 'GET' -and $path -eq '/features') { $body = $featuresJson; $type = 'application/json; charset=utf-8' }
     elseif ($req.HttpMethod -eq 'GET' -and $path -eq '/sites') { $body = $sitesJson; $type = 'application/json; charset=utf-8' }
     elseif ($req.HttpMethod -eq 'GET' -and $path -eq '/start') { $body = [IO.File]::ReadAllText("$root\start.html"); $type = 'text/html; charset=utf-8'; $res.Headers['Cache-Control'] = 'no-store' }
     elseif ($req.HttpMethod -eq 'GET' -and $path -eq '/cheatsheet') { $body = [IO.File]::ReadAllText("$root\cheatsheet.html"); $type = 'text/html; charset=utf-8' }
