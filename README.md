@@ -4,11 +4,17 @@
 
 ![A TV showing a "What do you want to watch?" screen, next to a phone showing the remote](docs/images/overview.png)
 
-## What is it?
+## Why I built it
 
-Many homes have an old laptop in a drawer, and a TV that is slow or missing the right apps. This project puts the two together. The laptop sits by the TV and does the work, and anyone in the family can run it from their own phone.
+My dad wanted to watch things on his TV that his Apple TV doesn't have. A computer can open almost any streaming service, but nobody wants to sit on the sofa with a keyboard and a mouse.
 
-It was made for people who don't care about computers. You pick something, and it plays.
+So I put an old laptop by the TV and made the phone the remote. The controls are inspired by a remote app for Apple TV.
+
+Then I thought about everyone else at home, and about guests. That's why the TV shows a QR code. You scan it and the remote opens on your phone, with nothing to install. Several people can have a remote at the same time.
+
+I also didn't want it open to the internet. The remote runs on the laptop itself and only answers on our home Wi-Fi.
+
+The hardest part was making it work for people who don't care about computers. You pick something, and it plays. If something goes wrong, there's a Help button.
 
 ## How it works
 

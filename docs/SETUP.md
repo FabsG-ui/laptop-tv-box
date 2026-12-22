@@ -25,7 +25,7 @@ This is the technical guide, for the person doing the setup. For what it is and 
   - Never sleep, and no lock screen after waking.
   - No surprise Windows Update restarts.
 
-Only legal streaming services are included. You choose the tiles in `config.json`.
+You choose the tiles in `config.json`.
 
 ### Choosing features
 
